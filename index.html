@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Golf Counter</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --bg: #f4f4f5;
+    --card: #ffffff;
+    --text: #111;
+    --hint: #707579;
+    --button: #2481cc;
+    --button-text: #ffffff;
+    --danger: #e53935;
+    --border: rgba(0,0,0,0.08);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0;
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    overscroll-behavior: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  body {
+    display: flex;
+    flex-direction: column;
+    padding: 12px;
+    gap: 12px;
+    min-height: 100vh;
+  }
+  .player {
+    flex: 1;
+    background: var(--card);
+    border-radius: 16px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    border: 1px solid var(--border);
+    min-height: 0;
+  }
+  .name {
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--hint);
+    background: transparent;
+    border: none;
+    outline: none;
+    width: 100%;
+    padding: 4px 0;
+    text-align: center;
+    font-family: inherit;
+  }
+  .name:focus {
+    color: var(--text);
+    border-bottom: 2px solid var(--button);
+  }
+  .score {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 96px;
+    font-weight: 700;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  .controls {
+    display: flex;
+    gap: 8px;
+    align-items: stretch;
+  }
+  .btn {
+    border: none;
+    border-radius: 12px;
+    font-family: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 0.05s ease, opacity 0.15s ease;
+    background: var(--button);
+    color: var(--button-text);
+  }
+  .btn:active { transform: scale(0.97); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-plus {
+    flex: 1;
+    font-size: 28px;
+    padding: 18px;
+  }
+  .btn-minus {
+    width: 64px;
+    font-size: 24px;
+    background: transparent;
+    color: var(--hint);
+    border: 1px solid var(--border);
+  }
+  .reset {
+    background: transparent;
+    color: var(--danger);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px;
+    font-size: 16px;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+  }
+  .reset:active { transform: scale(0.98); }
+</style>
+</head>
+<body>
+  <div class="player" data-player="p1">
+    <input class="name" type="text" maxlength="20" />
+    <div class="score">0</div>
+    <div class="controls">
+      <button class="btn btn-minus" data-action="dec">−1</button>
+      <button class="btn btn-plus" data-action="inc">+1</button>
+    </div>
+  </div>
+
+  <div class="player" data-player="p2">
+    <input class="name" type="text" maxlength="20" />
+    <div class="score">0</div>
+    <div class="controls">
+      <button class="btn btn-minus" data-action="dec">−1</button>
+      <button class="btn btn-plus" data-action="inc">+1</button>
+    </div>
+  </div>
+
+  <button class="reset" id="reset">Сброс</button>
+
+<script>
+(function () {
+  const STORAGE_KEY = 'golf-counter-v1';
+  const tgRaw = window.Telegram && window.Telegram.WebApp;
+  const inTelegram = !!(tgRaw && tgRaw.platform && tgRaw.platform !== 'unknown');
+  const tg = inTelegram ? tgRaw : null;
+
+  const defaultState = {
+    p1: { name: 'Player 1', score: 0 },
+    p2: { name: 'Player 2', score: 0 },
+  };
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return structuredClone(defaultState);
+      const parsed = JSON.parse(raw);
+      return {
+        p1: {
+          name: typeof parsed?.p1?.name === 'string' ? parsed.p1.name : defaultState.p1.name,
+          score: Number.isFinite(parsed?.p1?.score) ? parsed.p1.score : 0,
+        },
+        p2: {
+          name: typeof parsed?.p2?.name === 'string' ? parsed.p2.name : defaultState.p2.name,
+          score: Number.isFinite(parsed?.p2?.score) ? parsed.p2.score : 0,
+        },
+      };
+    } catch {
+      return structuredClone(defaultState);
+    }
+  }
+
+  function saveState() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  }
+
+  function applyTheme() {
+    if (!tg || !tg.themeParams) return;
+    const t = tg.themeParams;
+    const root = document.documentElement.style;
+    if (t.bg_color) root.setProperty('--bg', t.bg_color);
+    if (t.secondary_bg_color) root.setProperty('--card', t.secondary_bg_color);
+    if (t.text_color) root.setProperty('--text', t.text_color);
+    if (t.hint_color) root.setProperty('--hint', t.hint_color);
+    if (t.button_color) root.setProperty('--button', t.button_color);
+    if (t.button_text_color) root.setProperty('--button-text', t.button_text_color);
+    if (t.destructive_text_color) root.setProperty('--danger', t.destructive_text_color);
+  }
+
+  function haptic(kind) {
+    if (!tg || !tg.HapticFeedback) return;
+    try {
+      if (kind === 'medium') tg.HapticFeedback.impactOccurred('medium');
+      else tg.HapticFeedback.impactOccurred('light');
+    } catch {}
+  }
+
+  function render() {
+    for (const id of ['p1', 'p2']) {
+      const root = document.querySelector(`[data-player="${id}"]`);
+      const nameInput = root.querySelector('.name');
+      const scoreEl = root.querySelector('.score');
+      const decBtn = root.querySelector('[data-action="dec"]');
+      if (document.activeElement !== nameInput) nameInput.value = state[id].name;
+      scoreEl.textContent = state[id].score;
+      decBtn.disabled = state[id].score <= 0;
+    }
+  }
+
+  function change(id, delta) {
+    const next = state[id].score + delta;
+    if (next < 0) return;
+    state[id].score = next;
+    saveState();
+    render();
+    haptic('light');
+  }
+
+  function resetAll() {
+    const doReset = () => {
+      state.p1.score = 0;
+      state.p2.score = 0;
+      saveState();
+      render();
+      haptic('medium');
+    };
+    if (tg && typeof tg.showConfirm === 'function') {
+      tg.showConfirm('Сбросить счёт обоих игроков?', (ok) => { if (ok) doReset(); });
+    } else if (window.confirm('Сбросить счёт обоих игроков?')) {
+      doReset();
+    }
+  }
+
+  function bind() {
+    document.querySelectorAll('.player').forEach((root) => {
+      const id = root.dataset.player;
+      root.querySelector('[data-action="inc"]').addEventListener('click', () => change(id, +1));
+      root.querySelector('[data-action="dec"]').addEventListener('click', () => change(id, -1));
+      const nameInput = root.querySelector('.name');
+      nameInput.addEventListener('input', () => {
+        state[id].name = nameInput.value;
+        saveState();
+      });
+      nameInput.addEventListener('blur', () => {
+        if (!state[id].name.trim()) {
+          state[id].name = defaultState[id].name;
+          saveState();
+          render();
+        }
+      });
+    });
+    document.getElementById('reset').addEventListener('click', resetAll);
+  }
+
+  const state = loadState();
+
+  if (tg) {
+    tg.ready();
+    tg.expand();
+    applyTheme();
+    tg.onEvent('themeChanged', applyTheme);
+  }
+
+  bind();
+  render();
+})();
+</script>
+</body>
+</html>
